@@ -25,8 +25,11 @@ class BrowserEngine(BaseEngine):
         return {"status": "ok", "initialized": self.initialized}
 
     def can_handle(self, intent: str, context: Optional[Dict[str, Any]] = None) -> bool:
-        intent_lower = intent.lower()
-        return any(cap in intent_lower for cap in ["url", "website", "http", "www", "chrome", "edge"]) or "search" in intent_lower
+        intent_lower = intent.lower().strip()
+        if any(intent_lower.startswith(p) for p in ("open ", "open_app ", "launch ", "start ", "close ", "close_app ")):
+            # Only handle open/website if it's clearly a URL or website command, not an app name like "open chrome"
+            return any(cap in intent_lower for cap in ["http", "www.", ".com", ".org", ".net", ".in", "website ", "url "])
+        return any(cap in intent_lower for cap in ["url", "website", "http", "www", "search"])
 
     def plan(self, request: Dict[str, Any]) -> ExecutionPlan:
         intent = request.get("intent", "").strip()

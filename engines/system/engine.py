@@ -15,7 +15,8 @@ class SystemEngine(BaseEngine):
     capabilities = [
         "system_status", "lock_pc", "sleep_pc", "restart_pc", "shutdown_pc",
         "battery_status", "turn_off_screen", "set_theme", "top_processes",
-        "idle_time", "disk_check", "optimize_memory", "kill_pid", "keep_awake", "stop_awake", "open_app", "close_app", "schedule_power"
+        "idle_time", "disk_check", "optimize_memory", "kill_pid", "keep_awake", "stop_awake", "open_app", "close_app", "schedule_power",
+        "set_brightness", "unknown_command"
     ]
 
     def __init__(self):
@@ -31,12 +32,13 @@ class SystemEngine(BaseEngine):
 
     def can_handle(self, intent: str, context: Optional[Dict[str, Any]] = None) -> bool:
         intent_lower = intent.lower()
-        if any(intent_lower.startswith(prefix) for prefix in ["open ", "launch ", "start ", "run ", "close ", "kill ", "terminate "]):
+        if any(intent_lower.startswith(prefix) for prefix in ["open ", "open_app ", "launch ", "start ", "run ", "close ", "close_app ", "kill ", "terminate "]):
             return True
         return any(k in intent_lower for k in [
             "status", "diagnostics", "lock pc", "sleep pc", "restart", "shutdown",
             "battery", "screen", "theme", "dark mode", "light mode", "processes",
-            "idle", "disk", "storage", "optimize", "kill pid", "awake", "jiggler"
+            "idle", "disk", "storage", "optimize", "kill pid", "awake", "jiggler",
+            "brightness"
         ])
 
     def plan(self, request: Dict[str, Any]) -> ExecutionPlan:
@@ -86,9 +88,9 @@ class SystemEngine(BaseEngine):
                 actions_list.append(Action("act_1", "schedule_power", self.engine_id, {
                     "task_type": "one-shot", "trigger_val": target_dt_str, "command": cmd_val
                 }))
-        elif any(intent.startswith(prefix) for prefix in ["close ", "kill ", "terminate "]):
+        elif any(intent.startswith(prefix) for prefix in ["close ", "close_app ", "kill ", "terminate "]):
             actions_list.append(Action("act_1", "close_app", self.engine_id, {"app": intent}))
-        elif any(intent.startswith(prefix) for prefix in ["open ", "launch ", "start ", "run "]):
+        elif any(intent.startswith(prefix) for prefix in ["open ", "open_app ", "launch ", "start ", "run "]):
             actions_list.append(Action("act_1", "open_app", self.engine_id, {"app": intent}))
         elif intent in ["status", "diagnostics", "system status"]:
             actions_list.append(Action("act_1", "system_status", self.engine_id))
@@ -123,8 +125,25 @@ class SystemEngine(BaseEngine):
             actions_list.append(Action("act_1", "stop_awake", self.engine_id))
         elif "awake" in intent or "jiggler" in intent:
             actions_list.append(Action("act_1", "keep_awake", self.engine_id))
-        else:
+        elif "brightness" in intent:
+            m = re.search(r'\b(\d{1,3})\b', intent)
+            if m:
+                level = max(0, min(100, int(m.group(1))))
+            elif any(w in intent for w in ["max", "full", "100", "high"]):
+                level = 100
+            elif any(w in intent for w in ["min", "low", "dim"]):
+                level = 20
+            elif any(w in intent for w in ["up", "increase", "raise"]):
+                level = 80
+            elif any(w in intent for w in ["down", "decrease", "lower"]):
+                level = 30
+            else:
+                level = 50
+            actions_list.append(Action("act_1", "set_brightness", self.engine_id, {"level": level}))
+        elif any(k in intent for k in ["status", "diagnostics", "sysinfo", "pc state", "system info", "check pc"]):
             actions_list.append(Action("act_1", "system_status", self.engine_id))
+        else:
+            actions_list.append(Action("act_1", "unknown_command", self.engine_id, {"query": intent}))
 
         return ExecutionPlan("plan_system", intent, actions_list, len(actions_list))
 
@@ -183,6 +202,12 @@ class SystemEngine(BaseEngine):
                 res = actions.open_app(params.get("app", ""))
             elif cap == "close_app":
                 res = actions.close_app(params.get("app", ""))
+            elif cap == "set_brightness":
+                level = params.get("level", 50)
+                res = self.adapter.set_brightness(level)
+            elif cap == "unknown_command":
+                q = params.get("query", "")
+                res = f"I am not sure how to handle '{q}', sir. Please try rephrasing or say 'help'."
             else:
                 res = "System action completed."
 

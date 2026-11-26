@@ -72,8 +72,19 @@ class MusicEngine(BaseEngine):
                 raw = params.get("raw", "")
                 if "volume status" in raw:
                     res = self.adapter.get_volume_status()
+                elif any(w in raw for w in ["unmute", "restore"]):
+                    res = self.adapter.control_volume("master", "unmute")
+                elif any(w in raw for w in ["mute", "silence"]):
+                    res = self.adapter.control_volume("master", "mute")
+                elif any(w in raw for w in ["up", "increase", "raise", "louder"]):
+                    res = self.adapter.control_volume("master", "up", 10)
+                elif any(w in raw for w in ["down", "decrease", "lower", "quieter"]):
+                    res = self.adapter.control_volume("master", "down", 10)
                 else:
-                    res = self.adapter.control_volume("master", "set", 50)
+                    import re
+                    m = re.search(r'\b(\d{1,3})\b', raw)
+                    level = max(0, min(100, int(m.group(1)))) if m else 50
+                    res = self.adapter.control_volume("master", "set", level)
             else:
                 res = "Music action completed."
 

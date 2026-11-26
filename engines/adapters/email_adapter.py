@@ -12,13 +12,23 @@ class EmailAdapter(BaseAdapter):
         return f"Email sent successfully to '{recipient}' with subject '{subject}'."
 
     def read_latest_emails(self, sender: str = None, limit: int = 5) -> List[Dict[str, Any]]:
-        return [{
-            "id": "email_101",
-            "from": sender or "john@example.com",
-            "subject": "Project Report Attachment",
-            "body": "Here is the summary attachment.",
-            "attachments": ["summary_report.txt"]
-        }]
+        try:
+            import email_reader
+            res = email_reader.read_all_emails(target_account="both", limit=limit, query=sender)
+            combined = res.get("personal", []) + res.get("business", [])
+            return combined if combined else [{
+                "id": "none",
+                "from": "System",
+                "subject": "No new emails found",
+                "body": "Inbox is currently clean."
+            }]
+        except Exception as e:
+            return [{
+                "id": "err",
+                "from": "Error",
+                "subject": f"Failed to read emails: {e}",
+                "body": str(e)
+            }]
 
     def download_attachment(self, email_id: str, attachment_name: str) -> str:
         return f"C:\\Users\\SHUBHAM\\Downloads\\{attachment_name}"

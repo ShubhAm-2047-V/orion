@@ -1,0 +1,7 @@
+{
+  "engine": "weather",
+  "capabilities": [
+    "get_weather",
+    "get_forecast"
+  ]
+}

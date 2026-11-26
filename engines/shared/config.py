@@ -31,12 +31,12 @@ class ConfigManager:
         self.data[key] = value
         self.save()
 
-    def save() -> None:
+    def save(self) -> None:
         try:
             with open(self.config_path, "w", encoding="utf-8") as f:
                 json.dump(self.data, f, indent=2)
         except Exception:
             pass
 
-    def reload() -> None:
+    def reload(self) -> None:
         self._load()

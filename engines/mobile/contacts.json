@@ -1,0 +1,24 @@
+{
+  "contacts": {
+    "mummy": {
+      "name": "Mummy",
+      "phone": "",
+      "aliases": ["mom", "maa", "muumy", "mumm", "aai", "deepa", "deepa vernekar", "deepa dinesh vernekar"]
+    },
+    "papa": {
+      "name": "Papa",
+      "phone": "",
+      "aliases": ["dad", "father", "daddy", "baba"]
+    }
+  },
+  "settings": {
+    "device_name": "Samsung Galaxy S26 FE",
+    "bluetooth_port": "auto",
+    "bluetooth_mac": "34:1c:f0:01:42:24",
+    "bluetooth_channel": 4,
+    "wifi_host": "10.106.144.96",
+    "wifi_port": 8888,
+    "connection_mode": "both",
+    "timeout_seconds": 3
+  }
+}

@@ -59,7 +59,13 @@ class EmailEngine(BaseEngine):
                 data = {"status": "sent"}
             elif cap == "read_emails":
                 emails = self.adapter.read_latest_emails(params.get("sender"))
-                res = f"Found {len(emails)} emails."
+                if not emails or (len(emails) == 1 and emails[0].get("id") == "none"):
+                    res = "No new emails found in your inboxes, sir."
+                else:
+                    lines = [f"Found {len(emails)} recent emails across both inboxes:"]
+                    for idx, em in enumerate(emails[:4], 1):
+                        lines.append(f"{idx}. From: {em.get('from', 'Unknown')} - '{em.get('subject', 'No Subject')}': \"{em.get('snippet', '')[:80]}\"")
+                    res = "\n".join(lines)
                 data = {"emails": emails}
             elif cap == "fetch_attachments":
                 attachment_path = self.adapter.download_attachment(params.get("email_id", "1"), params.get("attachment", "report.pdf"))

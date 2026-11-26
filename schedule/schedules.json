@@ -1,1 +1,58 @@
-[]
+[
+  {
+    "id": 1,
+    "type": "notify meeting start",
+    "command": "5 minutes",
+    "message": null,
+    "created_at": "2026-10-21 00:04:05"
+  },
+  {
+    "id": 2,
+    "type": "notify meeting start",
+    "command": "5 minutes",
+    "message": null,
+    "created_at": "2026-10-21 00:16:44"
+  },
+  {
+    "id": 3,
+    "type": "notify meeting start",
+    "command": "5 minutes",
+    "message": null,
+    "created_at": "2026-10-21 18:56:40"
+  },
+  {
+    "id": 4,
+    "type": "when are my exams",
+    "command": "10s",
+    "message": null,
+    "created_at": "2026-11-13 18:49:57"
+  },
+  {
+    "id": 5,
+    "type": "send email to test@example.com",
+    "command": "10s",
+    "message": null,
+    "created_at": "2026-11-26 14:26:45"
+  },
+  {
+    "id": 6,
+    "type": "copy path test.txt",
+    "command": "10s",
+    "message": null,
+    "created_at": "2026-11-26 14:26:46"
+  },
+  {
+    "id": 7,
+    "type": "notify meeting start",
+    "command": "5 minutes",
+    "message": null,
+    "created_at": "2026-11-26 14:26:46"
+  },
+  {
+    "id": 8,
+    "type": "read latest email from john",
+    "command": "10s",
+    "message": null,
+    "created_at": "2026-11-26 14:26:53"
+  }
+]

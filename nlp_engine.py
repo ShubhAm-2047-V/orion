@@ -9,6 +9,7 @@ KEYWORDS = [
     "screenshot", "clipboard", "recycle", "bin", "empty", "trash",
     "diagnostics", "system", "status", "battery", "charging",
     "processes", "optimize", "memory", "storage", "disk", "calendar", "time", "date",
+    "agenda", "meeting", "meetings", "events", "event",
     "desktop", "virtual", "switch", "jiggler", "awake", "sleep", "restart", "reboot", "shutdown",
     "open", "close", "launch", "terminate", "website", "settings", "application", "window", "active", "current",
     "minimize", "maximize",
@@ -40,7 +41,11 @@ def correct_spelling(query):
         "our", "one", "two", "ten", "day", "key", "say", "see", "what", "how", "who", "why", "can", "you", "not",
         "dont", "please", "sir", "back", "work", "time", "date", "gpt", "gravity", "chatgpt", "antigravity",
         "left", "right", "top", "bottom", "second", "seconds", "minute", "minutes", "hour", "hours", "after",
-        "in", "at", "every", "arm", "armoury", "crate", "text", "msg", "send", "message"
+        "in", "at", "every", "arm", "armoury", "crate", "text", "msg", "send", "message",
+        "agenda", "meeting", "meetings", "events", "event",
+        "plugin", "plugins", "weather", "forecast", "notes", "note", "memo", "emails",
+        "osy", "exam", "exams", "test", "tests",
+        "shubdeeplabs", "shubdeep", "subdeep", "projecthub", "supabase", "orders", "leads", "offers", "prices", "calsi", "summarizer"
     }
 
     for word in words:
@@ -113,16 +118,26 @@ def translate_to_command(user_input):
     query_clean = user_input.strip()
     query_lower = query_clean.lower()
     
-    # Strip leading polite conversational phrases & filler prefixes
+    # Strip leading polite conversational phrases & filler prefixes iteratively
     prefixes_to_strip = [
-        "jarvis please don't ", "jarvis please ", "jarvis ", "hey jarvis ",
+        "jarvis please don't ", "jarvis please ", "jarvis ", "hey jarvis ", "ok jarvis ", "okay jarvis ",
         "could you please ", "can you please ", "can you help me to ",
-        "i want you to ", "would you mind ", "kindly ", "please "
+        "i want you to ", "would you mind ", "kindly ", "please ",
+        "yes sir please ", "yes sir ", "yes please ", "yes ",
+        "yeah sir ", "yeah please ", "yeah ",
+        "ok sir ", "ok please ", "ok ", "okay sir ", "okay ",
+        "sir please ", "sir "
     ]
-    for prefix in prefixes_to_strip:
-        if query_lower.startswith(prefix):
-            query_clean = query_clean[len(prefix):].strip()
-            query_lower = query_clean.lower()
+    changed_prefix = True
+    while changed_prefix:
+        matched_any = False
+        for prefix in prefixes_to_strip:
+            if query_lower.startswith(prefix):
+                query_clean = query_clean[len(prefix):].strip()
+                query_lower = query_clean.lower()
+                matched_any = True
+                break
+        changed_prefix = matched_any
 
     # Strip trailing polite fillers iteratively
     changed = True
@@ -249,6 +264,34 @@ def translate_to_command(user_input):
         "calendar": [
             "show calendar", "current month", "calendar view", "show me calendar", "calendar dekho"
         ],
+        "calendar events": [
+            "calendar events", "show events", "my events", "upcoming events", "google events",
+            "what are my events", "upcoming meetings", "my meetings", "google calendar events",
+            "show my calendar events", "show meetings", "check my schedule", "calendar ke events"
+        ],
+        "calendar today": [
+            "today's agenda", "todays agenda", "my agenda", "agenda today", "what is my agenda",
+            "agenda", "what's on my calendar today", "whats on my calendar today", "calendar today",
+            "today schedule", "aaj ka schedule", "aaj ki meetings"
+        ],
+        
+        # Plugins
+        "plugins": [
+            "list plugins", "show plugins", "plugins", "show all plugins", "my plugins",
+            "active plugins", "plugin list", "plugins list", "plugins status"
+        ],
+        
+        # Weather
+        "weather": [
+            "weather", "check weather", "what is the weather", "current weather",
+            "temperature outside", "weather report", "mausam", "mausam kaisa hai"
+        ],
+        
+        # Notes
+        "notes": [
+            "list notes", "show notes", "show my notes", "read notes", "my notes",
+            "notes list", "view notes", "notes dekho"
+        ],
         
         # Time / Date
         "time": [
@@ -284,6 +327,24 @@ def translate_to_command(user_input):
         "volume down": ["decrease volume", "volume down", "make it quieter", "quieter master", "lower master volume", "awaj kam karo"],
         "mute master": ["mute audio", "mute pc", "silence master", "mute master volume", "mute master", "sound band", "speaker silent", "sound mute", "awaj band karo"],
         "unmute master": ["unmute audio", "unmute master", "restore sound", "unmute master volume", "sound chalu", "sound on", "unmute speaker", "awaj chalu karo"],
+        
+        # Brightness relative & presets
+        "brightness 100": [
+            "full brightness", "max brightness", "maximum brightness", "brightness 100",
+            "brightness full", "set brightness to 100", "set brightness 100", "set brightness 100%", "brightness 100%"
+        ],
+        "brightness 50": [
+            "half brightness", "medium brightness", "brightness 50", "set brightness to 50", "set brightness 50"
+        ],
+        "brightness 20": [
+            "low brightness", "dim brightness", "dim screen", "dim display", "min brightness", "minimum brightness"
+        ],
+        "brightness 80": [
+            "increase brightness", "raise brightness", "brightness up", "brighter screen", "make screen brighter"
+        ],
+        "brightness 30": [
+            "decrease brightness", "lower brightness", "brightness down", "darker screen", "make screen darker"
+        ],
         
         # Playback controls
         "play": ["play song", "resume music", "resume playback", "start music", "play music", "gane chalu karo"],
@@ -326,6 +387,24 @@ def translate_to_command(user_input):
             return cmd
 
     # --- SECTION 2: Dynamic Pattern Extraction & Hinglish Translation Rules ---
+    
+    # Brightness commands
+    bright_match = re.match(r'^(?:set\s+)?(?:screen\s+|display\s+|monitor\s+)?brightness(?:\s+(?:to|level))?\s+(\d+)(?:\s*%)?$', query_lower)
+    if bright_match:
+        return f"brightness {bright_match.group(1)}"
+        
+    bright_suff = re.match(r'^(\d+)(?:\s*%)?\s+brightness$', query_lower)
+    if bright_suff:
+        return f"brightness {bright_suff.group(1)}"
+
+    # Volume commands with numbers
+    vol_match = re.match(r'^(?:set\s+)?(?:master\s+|system\s+)?volume(?:\s+(?:to|level))?\s+(\d+)(?:\s*%)?$', query_lower)
+    if vol_match:
+        return f"volume {vol_match.group(1)}"
+        
+    vol_suff = re.match(r'^(\d+)(?:\s*%)?\s+volume$', query_lower)
+    if vol_suff:
+        return f"volume {vol_suff.group(1)}"
     
     # 1. Specific WhatsApp Mute / Unmute
     mute_match = re.match(r'^(?:whatsapp\s+)?(?:silence|mute)\s+([a-zA-Z0-9_\-\.\s\u00C0-\u017F\u2600-\u27BF]+?)(?:\s+on\s+whatsapp)?$', query_lower)
@@ -410,6 +489,47 @@ def translate_to_command(user_input):
             
         if app_target.lower() not in ["pc", "computer", "system", "windows"]:
             return f'{act_type} {app_target} at {time_str}'
+
+    # 4.9 Calendar Event Normalization
+    gcal_add = re.match(r'^(?:add\s+event|create\s+event|schedule\s+meeting|add\s+meeting|calendar\s+add)\s+(.+)$', query_lower)
+    if gcal_add:
+        orig_match = re.match(r'^(?:add\s+event|create\s+event|schedule\s+meeting|add\s+meeting|calendar\s+add)\s+(.+)$', query_clean, re.IGNORECASE)
+        if orig_match:
+            return f'calendar add {orig_match.group(1).strip()}'
+
+    gcal_del = re.match(r'^(?:delete\s+event|cancel\s+event|remove\s+event|delete\s+meeting|cancel\s+meeting|calendar\s+delete)\s+(.+)$', query_lower)
+    if gcal_del:
+        orig_match = re.match(r'^(?:delete\s+event|cancel\s+event|remove\s+event|delete\s+meeting|cancel\s+meeting|calendar\s+delete)\s+(.+)$', query_clean, re.IGNORECASE)
+        if orig_match:
+            return f'calendar delete {orig_match.group(1).strip()}'
+
+    # 4.10 Plugin Management Normalization
+    plugin_enable = re.match(r'^(?:enable|turn\s+on|activate)\s+(?:plugin|feature)\s+([a-zA-Z0-9_\-]+)$', query_lower)
+    if plugin_enable:
+        return f'enable plugin {plugin_enable.group(1).strip()}'
+
+    plugin_disable = re.match(r'^(?:disable|turn\s+off|deactivate)\s+(?:plugin|feature)\s+([a-zA-Z0-9_\-]+)$', query_lower)
+    if plugin_disable:
+        return f'disable plugin {plugin_disable.group(1).strip()}'
+
+    # 4.11 Weather Normalization
+    weather_pat = re.match(r'^(?:what\s+is\s+the\s+weather|check\s+weather|weather\s+report|weather)(?:\s+(?:in|at|for))?\s+([a-zA-Z\s]+)$', query_lower)
+    if weather_pat:
+        orig_match = re.match(r'^(?:what\s+is\s+the\s+weather|check\s+weather|weather\s+report|weather)(?:\s+(?:in|at|for))?\s+([a-zA-Z\s]+)$', query_clean, re.IGNORECASE)
+        cand_city = orig_match.group(1).strip() if orig_match else weather_pat.group(1).strip()
+        if cand_city.lower() not in ["today", "now", "outside"]:
+            return f'weather {cand_city}'
+
+    # 4.12 Notes Normalization
+    note_add = re.match(r'^(?:add\s+note|take\s+a\s+note|make\s+a\s+note|note:?)\s+(.+)$', query_lower)
+    if note_add:
+        orig_match = re.match(r'^(?:add\s+note|take\s+a\s+note|make\s+a\s+note|note:?)\s+(.+)$', query_clean, re.IGNORECASE)
+        if orig_match:
+            return f'add note {orig_match.group(1).strip()}'
+
+    note_del = re.match(r'^(?:delete\s+note|remove\s+note)\s+(.+)$', query_lower)
+    if note_del:
+        return f'delete note {note_del.group(1).strip()}'
 
     # 5. Hinglish Application Launch & Terminate
     app_launch_suff = re.match(r'^([a-zA-Z0-9_\-\.\s]+?)\s+(?:open|chalu\s+karo|start|chalu|kholo)$', query_lower)

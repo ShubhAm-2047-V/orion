@@ -1,0 +1,11 @@
+{
+  "engine": "mobile",
+  "capabilities": [
+    "mobile_call",
+    "mobile_whatsapp_call",
+    "mobile_open_app",
+    "mobile_send_sms",
+    "mobile_status",
+    "mobile_connect"
+  ]
+}

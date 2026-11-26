@@ -23,3 +23,19 @@ screenshots/*.png
 # External non-project directories stored locally
 ORION/
 Whatsapp Chatbot/
+
+# Environment & credentials
+.env
+.env.*
+!.env.example
+*.keystore
+
+# Android / Flutter build artifacts & large binaries
+*.apk
+*.idsig
+.gradle/
+.dart_tool/
+mobile_agent_app/build/
+mobile_agent_app/build_out/
+orion_flutter_mobile/build/
+node_modules/

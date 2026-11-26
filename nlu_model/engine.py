@@ -143,10 +143,32 @@ class NLUEngine:
 
         # Heuristic fast-path for specific high-priority patterns
         norm_lower = normalized.lower()
+        raw_lower = raw.lower().strip()
+
+        # Mobile WhatsApp call automation ("open whatsapp and search for mummy and call her")
+        if ("whatsapp" in norm_lower and "call" in norm_lower) or ("open whatsapp and" in norm_lower and "call" in norm_lower):
+            return "mobile_whatsapp_call", 0.99, "mobile", "mobile_whatsapp_call"
+
+        # Mobile Cellular Call ("call mummy", "call to mummy", "phone call mummy", "dial mummy")
+        if re.search(r'^(?:make\s+(?:a\s+)?call|phone\s+call|normal\s+call|cellular\s+call|call|dial)\s+(?:to\s+)?([a-zA-Z0-9_\s+@.-]+)$', norm_lower):
+            if not any(skip in norm_lower for skip in ["desktop", "pc", "screenshot", "recycle", "terminal"]):
+                return "mobile_call", 0.99, "mobile", "mobile_call"
+
+        # Mobile App Launch ("open youtube on mobile/phone")
+        if ("on mobile" in norm_lower or "on phone" in norm_lower) and any(w in norm_lower for w in ["open", "launch", "start"]):
+            return "mobile_open_app", 0.98, "mobile", "mobile_open_app"
+
+        # Mobile status
+        if any(kw in norm_lower for kw in ["mobile status", "phone status", "phone battery", "mobile battery"]):
+            return "mobile_status", 0.98, "mobile", "mobile_status"
+
+        # Brightness Controls
+        if "brightness" in norm_lower:
+            return "control_brightness", 0.98, "system", "brightness"
 
         # Ambiguity explicit checks
-        raw_lower = raw.lower().strip()
         if re.search(r'\b(delete|remove)\s+(the\s+)?(old\s+)?project\b', norm_lower) or re.search(r'\b(delete|remove)\s+(the\s+)?(old\s+)?project\b', raw_lower):
+
             return "ambiguous_delete", 0.99, "file", "clarify_ambiguity"
         if raw_lower in ("clean it", "clean this", "saaf karo isko", "clean") or norm_lower in ("clean it", "saaf karo isko", "clean this", "clean"):
             return "ambiguous_clean", 0.95, "system", "clarify_ambiguity"
@@ -165,6 +187,22 @@ class NLUEngine:
         # Create file and code
         if re.search(r'\bcreate\s+(a\s+)?(python|javascript|js|txt)?\s*file\b', norm_lower):
             return "create_file_and_code", 0.98, "code", "create_file"
+
+        # Calendar & Google Calendar events/agenda
+        if any(kw in norm_lower for kw in ["calendar", "agenda", "events", "event", "meeting", "meetings"]) and not ("schedule whatsapp" in norm_lower):
+            return "calendar_operation", 0.99, "calendar", "calendar"
+
+        # Plugin Management (enable/disable/turn on/turn off/list plugins)
+        if any(kw in norm_lower for kw in ["plugin", "plugins", "enable feature", "disable feature"]):
+            return "plugin_operation", 0.99, "plugin_manager", "plugin_manager"
+
+        # Weather & Forecast
+        if any(kw in norm_lower for kw in ["weather", "forecast", "temperature", "temp outside", "mausam"]):
+            return "weather_operation", 0.99, "weather", "weather"
+
+        # Notes & Memos & Todos
+        if any(kw in norm_lower for kw in ["note", "notes", "memo", "todo", "take a note", "add note"]):
+            return "notes_operation", 0.99, "notes", "notes"
 
         # Use trained ML model if available
         if self.model is not None:
@@ -216,9 +254,26 @@ class NLUEngine:
         raw_lower = raw.lower()
         norm_lower = normalized.lower()
 
+        # Mobile call parameters (Cellular call or WhatsApp call)
+        if intent in ("mobile_call", "mobile_whatsapp_call"):
+            match = re.search(r'(?:to|for|call|dial)\s+([a-zA-Z0-9_\-\.\s]+?)(?:\s+(?:and|her|him|on|video|call|voice)|$)', raw, re.IGNORECASE)
+            target = match.group(1).strip() if match else "Mummy"
+            target = re.sub(r'\s+(?:and|her|him|call|voice|video).*$', '', target, flags=re.IGNORECASE).strip()
+            params["target"] = target
+            params["call_type"] = "video" if "video" in raw_lower else "voice"
+            entities.append(EntityItem(name="target", value=target, entity_type="contact"))
+
+        # Mobile app launch parameters
+        elif intent == "mobile_open_app":
+            match = re.search(r'(?:open|launch|start)\s+([a-zA-Z0-9_\-\.\s]+?)\s+(?:on\s+mobile|on\s+phone)', raw, re.IGNORECASE)
+            app_name = match.group(1).strip() if match else "whatsapp"
+            params["app"] = app_name
+            entities.append(EntityItem(name="application", value=app_name, entity_type="application"))
+
         # 1. Open app & search query
-        if intent == "open_application_and_search":
+        elif intent == "open_application_and_search":
             app_match = re.search(r'\bopen\s+([a-zA-Z0-9_\-\s]+?)\s+and\s+search\s+(?:for\s+)?(.+)$', norm_lower)
+
             if app_match:
                 app_name = app_match.group(1).strip()
                 query = app_match.group(2).strip()
@@ -312,6 +367,29 @@ class NLUEngine:
             elif "down" in norm_lower or "kam" in norm_lower or "kami" in norm_lower:
                 params["action"] = "volume_down"
                 params["step"] = 10
+
+        # 6.5 Brightness Control
+        elif intent == "control_brightness":
+            lvl_match = re.search(r'\b(\d{1,3})\s*(%|percent)?\b', norm_lower)
+            if lvl_match:
+                level = int(lvl_match.group(1))
+                params["level"] = min(100, max(0, level))
+                entities.append(EntityItem(name="level", value=params["level"], entity_type="integer"))
+            elif any(w in norm_lower for w in ["max", "full", "high"]):
+                params["level"] = 100
+                entities.append(EntityItem(name="level", value=100, entity_type="integer"))
+            elif any(w in norm_lower for w in ["min", "low", "dim"]):
+                params["level"] = 20
+                entities.append(EntityItem(name="level", value=20, entity_type="integer"))
+            elif any(w in norm_lower for w in ["up", "increase", "raise"]):
+                params["level"] = 80
+                entities.append(EntityItem(name="level", value=80, entity_type="integer"))
+            elif any(w in norm_lower for w in ["down", "decrease", "lower"]):
+                params["level"] = 30
+                entities.append(EntityItem(name="level", value=30, entity_type="integer"))
+            else:
+                params["level"] = 50
+                entities.append(EntityItem(name="level", value=50, entity_type="integer"))
 
         # 7. WhatsApp Automation
         elif intent.startswith("whatsapp"):

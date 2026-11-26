@@ -6,6 +6,14 @@
     "get_calendar",
     "add_schedule",
     "list_schedules",
-    "cancel_schedule"
+    "cancel_schedule",
+    "google_calendar_events",
+    "google_calendar_today",
+    "google_calendar_quick_add",
+    "google_calendar_create",
+    "google_calendar_delete",
+    "google_calendar_auth",
+    "google_calendar_query_event",
+    "google_calendar_add_natural"
   ]
 }

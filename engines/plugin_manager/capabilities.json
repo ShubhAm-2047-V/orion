@@ -1,0 +1,10 @@
+{
+  "engine": "plugin_manager",
+  "capabilities": [
+    "list_plugins",
+    "enable_plugin",
+    "disable_plugin",
+    "toggle_plugin",
+    "plugin_status"
+  ]
+}

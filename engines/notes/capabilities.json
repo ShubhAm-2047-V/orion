@@ -1,0 +1,9 @@
+{
+  "engine": "notes",
+  "capabilities": [
+    "add_note",
+    "list_notes",
+    "search_notes",
+    "delete_note"
+  ]
+}

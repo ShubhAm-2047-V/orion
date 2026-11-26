@@ -1,0 +1,102 @@
+[
+  {
+    "id": "evt_1793345920",
+    "summary": "Meeting (Busy)",
+    "start": {
+      "dateTime": "2026-11-01T17:00:00"
+    },
+    "end": {
+      "dateTime": "2026-11-01T22:00:00"
+    },
+    "description": "Added via WhatsApp"
+  },
+  {
+    "id": "evt_1794566880712",
+    "summary": "Busy",
+    "start": {
+      "dateTime": "2026-11-14T18:00:00"
+    },
+    "end": {
+      "dateTime": "2026-11-14T22:00:00"
+    },
+    "description": "Added via WhatsApp self-chat"
+  },
+  {
+    "id": "evt_1794574411",
+    "summary": "OSY EXAM",
+    "start": {
+      "dateTime": "2026-11-17T18:00:00",
+      "date": "2026-11-17"
+    },
+    "end": {
+      "dateTime": "2026-11-17T22:00:00",
+      "date": "2026-11-17"
+    },
+    "description": "Updated via WhatsApp self-chat",
+    "hasSpecificTime": false
+  },
+  {
+    "id": "evt_1794575467845",
+    "summary": "STE EXAM",
+    "start": {
+      "dateTime": "2026-11-20T10:00:00",
+      "date": "2026-11-20"
+    },
+    "end": {
+      "dateTime": "2026-11-20T12:00:00",
+      "date": "2026-11-20"
+    },
+    "description": "Updated via WhatsApp self-chat",
+    "hasSpecificTime": false
+  },
+  {
+    "id": "evt_1794575467989",
+    "summary": "DAN EXAM",
+    "start": {
+      "dateTime": "2026-11-25T18:00:00",
+      "date": "2026-11-25"
+    },
+    "end": {
+      "dateTime": "2026-11-25T22:00:00",
+      "date": "2026-11-25"
+    },
+    "description": "Updated via WhatsApp self-chat",
+    "hasSpecificTime": false
+  },
+  {
+    "id": "evt_1794577157",
+    "summary": "OSY EXAM",
+    "start": {
+      "dateTime": "2026-11-17T18:00:00"
+    },
+    "end": {
+      "dateTime": "2026-11-17T22:00:00"
+    },
+    "description": "Added via WhatsApp",
+    "location": "Personal"
+  },
+  {
+    "id": "evt_1794577158",
+    "summary": "STE EXAM",
+    "start": {
+      "dateTime": "2026-11-20T18:00:00"
+    },
+    "end": {
+      "dateTime": "2026-11-20T22:00:00"
+    },
+    "description": "Added via WhatsApp",
+    "location": "Personal"
+  },
+  {
+    "id": "evt_1794577159",
+    "summary": "DAN EXAM",
+    "start": {
+      "dateTime": "2026-11-25T18:00:00"
+    },
+    "end": {
+      "dateTime": "2026-11-25T22:00:00"
+    },
+    "description": "Added via WhatsApp",
+    "location": "Personal"
+  }
+]

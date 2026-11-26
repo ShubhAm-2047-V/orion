@@ -55,17 +55,40 @@ class JARVISCore:
             return ""
 
         # 1. Translate intent via NLU Engine and NLP translator
-        try:
-            from nlu_model.engine import NLUEngine
-            nlu_cmd = NLUEngine().understand(user_input, context=context)
-            translated_cmd = nlu_cmd.action if nlu_cmd.action != "unknown" else translate_to_command(user_input)
-            if nlu_cmd.parameters.get("app"):
-                translated_cmd = f"{translated_cmd} {nlu_cmd.parameters['app']}".strip()
-            elif nlu_cmd.parameters.get("query"):
-                translated_cmd = f"{translated_cmd} {nlu_cmd.parameters['query']}".strip()
-        except Exception:
+        user_lower = user_input.lower()
+        if any(k in user_lower for k in ("shubdeep", "subdeep", "projecthub")):
             nlu_cmd = None
-            translated_cmd = translate_to_command(user_input)
+            translated_cmd = user_input.strip()
+        else:
+            try:
+                from nlu_model.engine import NLUEngine
+                nlu_cmd = NLUEngine().understand(user_input, context=context)
+                if nlu_cmd.engine in ("calendar", "plugin_manager", "weather", "notes") or nlu_cmd.action in ("unknown", "calendar", "plugin_manager", "weather", "notes"):
+                    translated_cmd = translate_to_command(user_input)
+                elif nlu_cmd.confidence >= 0.8:
+                    act = nlu_cmd.action
+                    if act == "open_app":
+                        act = "open"
+                    elif act == "close_app":
+                        act = "close"
+                    translated_cmd = act
+                    if nlu_cmd.parameters.get("target"):
+                        translated_cmd = f"{translated_cmd} {nlu_cmd.parameters['target']}".strip()
+                    elif nlu_cmd.parameters.get("app"):
+                        app_param = nlu_cmd.parameters['app']
+                        if app_param.lower() == "gpt":
+                            app_param = "chatgpt"
+                        translated_cmd = f"{translated_cmd} {app_param}".strip()
+                    elif nlu_cmd.parameters.get("query"):
+                        translated_cmd = f"{translated_cmd} {nlu_cmd.parameters['query']}".strip()
+                    elif nlu_cmd.parameters.get("level") is not None:
+                        translated_cmd = f"{translated_cmd} {nlu_cmd.parameters['level']}".strip()
+                else:
+                    translated_cmd = translate_to_command(user_input)
+
+            except Exception:
+                nlu_cmd = None
+                translated_cmd = translate_to_command(user_input)
         
         # 2. Record conversation memory
         memory_meta = {"translated": translated_cmd}

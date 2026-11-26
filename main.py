@@ -16,7 +16,10 @@ from actions import (
     cancel_jarvis_schedule, whatsapp_login, whatsapp_send_msg, whatsapp_send_file_action,
     whatsapp_unreads_action, whatsapp_auto_reply_action, whatsapp_read_last_action,
     whatsapp_status_action, whatsapp_call_action, whatsapp_broadcast_action,
-    whatsapp_mute_action, whatsapp_logout_action
+    whatsapp_mute_action, whatsapp_logout_action,
+    get_google_calendar_events, get_google_calendar_today, quick_add_google_calendar_event,
+    delete_google_calendar_event, list_all_plugins, enable_jarvis_plugin, disable_jarvis_plugin,
+    get_weather_report, add_user_note, list_user_notes
 )
 from nlp_engine import translate_to_command
 
@@ -42,6 +45,7 @@ def print(*args, **kwargs):
             # Exclude help menus, banners, diagnostic logs, and empty strings
             if (plain_text_clean and 
                 not plain_text_clean.startswith("---") and 
+                not plain_text_clean.startswith("===") and 
                 not plain_text_clean.startswith("[ SYSTEM") and 
                 not plain_text_clean.startswith("[ APPLICATIONS") and 
                 not plain_text_clean.startswith("[ SCHEDULING") and 
@@ -49,6 +53,9 @@ def print(*args, **kwargs):
                 not plain_text_clean.startswith("[ WHATSAPP") and 
                 not plain_text_clean.startswith("[ WEB") and 
                 not plain_text_clean.startswith("[ ALL") and 
+                not plain_text_clean.startswith("[ PLUGIN") and 
+                not plain_text_clean.lower().startswith("jarvis plugin matrix") and
+                not plain_text_clean.lower().startswith("registered plugins") and
                 not plain_text_clean.lower().startswith("interpreting query as") and
                 not plain_text_clean.lower().startswith("calibrating microphone") and
                 not plain_text_clean.lower().startswith("always-listening mode active")):
@@ -85,6 +92,7 @@ def print_help(category=None):
         print(f"  {COLOR_GREEN}help media{COLOR_RESET}      {COLOR_GRAY}-{COLOR_RESET} {COLOR_WHITE}System & per-app volumes, microphone settings, track navigation{COLOR_RESET}")
         print(f"  {COLOR_GREEN}help whatsapp{COLOR_RESET}   {COLOR_GRAY}-{COLOR_RESET} {COLOR_WHITE}Selenium Web login, status checking, calls, file picker, logs{COLOR_RESET}")
         print(f"  {COLOR_GREEN}help web{COLOR_RESET}        {COLOR_GRAY}-{COLOR_RESET} {COLOR_WHITE}Google web queries, direct site loading shortcuts{COLOR_RESET}")
+        print(f"  {COLOR_GREEN}help plugins{COLOR_RESET}    {COLOR_GRAY}-{COLOR_RESET} {COLOR_WHITE}Manage, list, and enable/disable system plugins on/off{COLOR_RESET}")
         print(f"  {COLOR_GREEN}help all{COLOR_RESET}        {COLOR_GRAY}-{COLOR_RESET} {COLOR_WHITE}Dump the entire CLI protocol matrix to the console{COLOR_RESET}")
         print(f"{COLOR_CYAN}--------------------------------{COLOR_RESET}")
         return
@@ -140,6 +148,10 @@ def print_help(category=None):
         print(f"  {COLOR_GREEN}alarm at {COLOR_CYAN}<HH:MM>{COLOR_GREEN} message \"{COLOR_CYAN}<txt>\"{COLOR_RESET} {COLOR_GRAY}-{COLOR_RESET} {COLOR_WHITE}Schedule alarm with speech notification.{COLOR_RESET}")
         print(f"  {COLOR_GREEN}schedules{COLOR_RESET} / {COLOR_GREEN}list schedules{COLOR_RESET}   {COLOR_GRAY}-{COLOR_RESET} {COLOR_WHITE}List active alarms and scheduled tasks.{COLOR_RESET}")
         print(f"  {COLOR_GREEN}cancel schedule {COLOR_CYAN}<id>{COLOR_RESET}         {COLOR_GRAY}-{COLOR_RESET} {COLOR_WHITE}Cancel scheduled task or alarm by ID.{COLOR_RESET}")
+        print(f"  {COLOR_GREEN}calendar events{COLOR_RESET} / {COLOR_GREEN}upcoming events{COLOR_RESET} {COLOR_GRAY}-{COLOR_RESET} {COLOR_WHITE}List upcoming Google Calendar events.{COLOR_RESET}")
+        print(f"  {COLOR_GREEN}calendar today{COLOR_RESET} / {COLOR_GREEN}agenda{COLOR_RESET}          {COLOR_GRAY}-{COLOR_RESET} {COLOR_WHITE}Show today's meetings & Google Calendar agenda.{COLOR_RESET}")
+        print(f"  {COLOR_GREEN}calendar add {COLOR_CYAN}<text>{COLOR_RESET}            {COLOR_GRAY}-{COLOR_RESET} {COLOR_WHITE}Quick add event (e.g. meeting with Alex tomorrow at 3pm).{COLOR_RESET}")
+        print(f"  {COLOR_GREEN}calendar delete {COLOR_CYAN}<title/id>{COLOR_RESET}     {COLOR_GRAY}-{COLOR_RESET} {COLOR_WHITE}Delete meeting/event from Google Calendar.{COLOR_RESET}")
         header_shown = True
 
     if show_all or category == "media":
@@ -179,6 +191,16 @@ def print_help(category=None):
         print(f"\n{COLOR_CYAN}[ WEB INTERFACES ]{COLOR_RESET}")
         print(f"  {COLOR_GREEN}website {COLOR_CYAN}<domain>{COLOR_RESET}             {COLOR_GRAY}-{COLOR_RESET} {COLOR_WHITE}Open a website (e.g. {COLOR_GRAY}website youtube.com{COLOR_WHITE}).{COLOR_RESET}")
         print(f"  {COLOR_GREEN}search {COLOR_CYAN}<query>{COLOR_RESET}             {COLOR_GRAY}-{COLOR_RESET} {COLOR_WHITE}Perform a Google web search.{COLOR_RESET}")
+        header_shown = True
+
+    if show_all or category == "plugins":
+        print(f"\n{COLOR_CYAN}[ PLUGIN & EXTENSION CONTROLS ]{COLOR_RESET}")
+        print(f"  {COLOR_GREEN}plugins{COLOR_RESET} / {COLOR_GREEN}list plugins{COLOR_RESET}     {COLOR_GRAY}-{COLOR_RESET} {COLOR_WHITE}List all installed plugins and their ON/OFF status.{COLOR_RESET}")
+        print(f"  {COLOR_GREEN}enable plugin {COLOR_CYAN}<name>{COLOR_RESET}       {COLOR_GRAY}-{COLOR_RESET} {COLOR_WHITE}Turn ON a specific plugin (e.g. weather, notes, spotify).{COLOR_RESET}")
+        print(f"  {COLOR_GREEN}disable plugin {COLOR_CYAN}<name>{COLOR_RESET}      {COLOR_GRAY}-{COLOR_RESET} {COLOR_WHITE}Turn OFF a specific plugin.{COLOR_RESET}")
+        print(f"  {COLOR_GREEN}weather {COLOR_CYAN}<city>{COLOR_RESET}               {COLOR_GRAY}-{COLOR_RESET} {COLOR_WHITE}Get current weather and temperature reports.{COLOR_RESET}")
+        print(f"  {COLOR_GREEN}note {COLOR_CYAN}<text>{COLOR_RESET}                  {COLOR_GRAY}-{COLOR_RESET} {COLOR_WHITE}Save a quick note or todo item.{COLOR_RESET}")
+        print(f"  {COLOR_GREEN}notes{COLOR_RESET} / {COLOR_GREEN}list notes{COLOR_RESET}        {COLOR_GRAY}-{COLOR_RESET} {COLOR_WHITE}View all saved notes.{COLOR_RESET}")
         header_shown = True
 
     if header_shown:
@@ -858,6 +880,72 @@ def parse_and_execute(user_input):
         print(f"\n{res}")
         return
 
+    # Plugin Management Controls
+    if re.match(r'^(plugins|list\s+plugins|show\s+plugins)$', user_input_lower):
+        res = list_all_plugins()
+        print(f"\n{res}")
+        return
+
+    plugin_enable_match = re.match(r'^(?:enable\s+plugin|turn\s+on\s+plugin)\s+([a-zA-Z0-9_\-]+)$', user_input_lower)
+    if plugin_enable_match:
+        p_name = plugin_enable_match.group(1).strip()
+        res = enable_jarvis_plugin(p_name)
+        print(f"\n{res}")
+        return
+
+    plugin_disable_match = re.match(r'^(?:disable\s+plugin|turn\s+off\s+plugin)\s+([a-zA-Z0-9_\-]+)$', user_input_lower)
+    if plugin_disable_match:
+        p_name = plugin_disable_match.group(1).strip()
+        res = disable_jarvis_plugin(p_name)
+        print(f"\n{res}")
+        return
+
+    # Weather Controls
+    weather_match = re.match(r'^weather(?:\s+(?:in|for|at)?\s*([a-zA-Z\s]+))?$', user_input_lower)
+    if weather_match:
+        city_val = weather_match.group(1) or "Delhi"
+        res = get_weather_report(city_val.strip())
+        print(f"\n{res}")
+        return
+
+    # Notes Controls
+    if re.match(r'^(notes|list\s+notes|show\s+notes)$', user_input_lower):
+        res = list_user_notes()
+        print(f"\n{res}")
+        return
+
+    note_add_match = re.match(r'^(?:add\s+note|take\s+a\s+note|note:?)\s+(.+)$', user_input_lower)
+    if note_add_match:
+        note_text = note_add_match.group(1).strip()
+        res = add_user_note(note_text)
+        print(f"\n{res}")
+        return
+
+    # Google Calendar Controls
+    if re.match(r'^(calendar\s+events|google\s+events|upcoming\s+events|my\s+events)$', user_input_lower):
+        res = get_google_calendar_events()
+        print(f"\n{res}")
+        return
+
+    if re.match(r'^(calendar\s+today|today(?:\'?s)?\s+agenda|agenda)$', user_input_lower):
+        res = get_google_calendar_today()
+        print(f"\n{res}")
+        return
+
+    gcal_add_match = re.match(r'^(?:calendar\s+add|event\s+add|add\s+event)\s+(.+)$', user_input_lower)
+    if gcal_add_match:
+        event_str = gcal_add_match.group(1).strip()
+        res = quick_add_google_calendar_event(event_str)
+        print(f"\n{res}")
+        return
+
+    gcal_del_match = re.match(r'^(?:calendar\s+delete|delete\s+event)\s+(.+)$', user_input_lower)
+    if gcal_del_match:
+        target_str = gcal_del_match.group(1).strip()
+        res = delete_google_calendar_event(target_str)
+        print(f"\n{res}")
+        return
+
     # Interactive Calendar
     if re.match(r'^(calendar|month)$', user_input_lower):
         res = get_calendar()
@@ -1467,6 +1555,15 @@ def main():
     
     # Hide the console window
     hide_console()
+
+    # Pre-warm JARVISCore in background so first voice command executes immediately
+    def _prewarm_core():
+        try:
+            from core import JARVISCore
+            JARVISCore()
+        except Exception:
+            pass
+    threading.Thread(target=_prewarm_core, daemon=True).start()
 
     # Start the always-listening loop in background thread
     from voice_engine import always_listening_loop

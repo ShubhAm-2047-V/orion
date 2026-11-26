@@ -47,7 +47,13 @@ class RedirectText:
         except Exception:
             pass
         if string.strip():
-            self.ui_state.log(string)
+            # Strip ANSI escape codes and skip carriage-return status-line overwrites
+            import re
+            clean = re.sub(r'\x1B(?:[@-Z\\-_]|\[[0-9?]*[ -/]*[@-~])', '', string)
+            if string.startswith("\r") and "[Status:" in clean:
+                return
+            if clean.strip():
+                self.ui_state.log(clean)
 
     def flush(self):
         try:
@@ -144,6 +150,9 @@ class JarvisGUI:
         # Apply rounded window corners
         self.apply_rounded_corners()
         
+        # Start Orion Cursor HUD overlay
+        self.cursor_hud = CursorOverlay(self.root)
+        
         # Run animator
         self.animate()
 
@@ -221,7 +230,7 @@ class JarvisGUI:
         self.btn_keyboard.bind("<Enter>", lambda e: self.btn_keyboard.configure(bg="#1e2e4a", fg="#ffffff"))
         self.btn_keyboard.bind("<Leave>", lambda e: self.btn_keyboard.configure(bg=self.accent_color, fg=self.fg_color))
 
-        # Voice Toggle
+        # Voice Toggle & Direct Listen
         self.btn_voice = tk.Button(
             self.controls_dock,
             text="🎤",
@@ -233,9 +242,10 @@ class JarvisGUI:
             bd=0,
             relief="flat",
             cursor="hand2",
-            command=self.toggle_voice_mute
+            command=self.on_voice_button_click
         )
         self.btn_voice.pack(side=tk.LEFT, expand=True, padx=2, ipadx=4, ipady=2)
+        self.btn_voice.bind("<Button-3>", lambda e: self.toggle_voice_mute())
         self.btn_voice.bind("<Enter>", lambda e: self.btn_voice.configure(bg="#1e2e4a", fg="#34d399") if ui_state.voice_active else self.btn_voice.configure(bg="#ef4444", fg="#ffffff"))
         self.btn_voice.bind("<Leave>", lambda e: self.btn_voice.configure(bg=self.accent_color, fg="#10b981") if ui_state.voice_active else self.btn_voice.configure(bg="#3b151a", fg="#f87171"))
 
@@ -314,8 +324,13 @@ class JarvisGUI:
         self.menu.add_command(label="⌨ Type Command", command=self.toggle_input_box)
         self.menu.add_command(label="💬 Toggle Log Terminal", command=self.toggle_log_pane)
         self.menu.add_command(label="🎤 Toggle Listening", command=self.toggle_voice_mute)
+        self.menu.add_command(label="🎯 Toggle Cursor HUD", command=self.toggle_cursor_hud)
         self.menu.add_separator()
         self.menu.add_command(label="❌ Exit Jarvis", command=self.exit_app)
+
+    def toggle_cursor_hud(self):
+        if hasattr(self, "cursor_hud") and self.cursor_hud:
+            self.cursor_hud.toggle()
 
     def show_context_menu(self, event):
         self.menu.post(event.x_root, event.y_root)
@@ -340,6 +355,24 @@ class JarvisGUI:
             self.log_frame.pack(fill=tk.BOTH, expand=True)
             self.log_visible = True
             self.adjust_window_size()
+
+    def on_voice_button_click(self):
+        if not ui_state.voice_active:
+            self.toggle_voice_mute()
+            return
+            
+        import threading
+        def _listen_task():
+            try:
+                from voice_engine import listen_for_command
+                from main import parse_and_execute
+                cmd = listen_for_command()
+                if cmd:
+                    parse_and_execute(cmd)
+            except Exception as e:
+                ui_state.log(f"[GUI Voice Error]: {e}")
+                ui_state.set_state("idle", "System Online")
+        threading.Thread(target=_listen_task, daemon=True).start()
 
     def toggle_voice_mute(self):
         ui_state.voice_active = not ui_state.voice_active
@@ -594,6 +627,143 @@ class JarvisGUI:
                 
         # Loop animation (approx 25 fps)
         self.root.after(40, self.animate)
+
+class CursorOverlay:
+    """
+    Transparent, click-through animated Orion HUD reticle that follows the mouse cursor.
+    - Blue when listening for 'Orion'
+    - Red when 'Orion' is detected and working (processing/speaking)
+    """
+    def __init__(self, parent_root):
+        self.parent_root = parent_root
+        self.enabled = True
+        self.size = 56
+        self.half = self.size // 2
+        self.transparent_bg = "#010101"
+        self.angle = 0.0
+        self.pulse = 0.0
+        self.topmost_tick = 0
+
+        self.win = tk.Toplevel(parent_root)
+        self.win.overrideredirect(True)
+        self.win.attributes("-topmost", True)
+        self.win.attributes("-transparentcolor", self.transparent_bg)
+        self.win.configure(bg=self.transparent_bg)
+
+        self.canvas = tk.Canvas(
+            self.win,
+            width=self.size,
+            height=self.size,
+            bg=self.transparent_bg,
+            highlightthickness=0,
+            bd=0
+        )
+        self.canvas.pack()
+
+        self._make_click_through()
+        self._update()
+
+    def _make_click_through(self):
+        if sys.platform != "win32":
+            return
+        try:
+            import ctypes
+            self.win.update_idletasks()
+            hwnd = ctypes.windll.user32.GetParent(self.win.winfo_id()) or self.win.winfo_id()
+            GWL_EXSTYLE = -20
+            WS_EX_LAYERED = 0x00080000
+            WS_EX_TRANSPARENT = 0x00000020
+            WS_EX_TOOLWINDOW = 0x00000080
+            WS_EX_NOACTIVATE = 0x08000000
+            ex_style = ctypes.windll.user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
+            ctypes.windll.user32.SetWindowLongW(
+                hwnd,
+                GWL_EXSTYLE,
+                ex_style | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
+            )
+        except Exception:
+            pass
+
+    def toggle(self):
+        self.enabled = not self.enabled
+        if self.enabled:
+            self.win.deiconify()
+        else:
+            self.win.withdraw()
+
+    def _get_cursor_pos(self):
+        if sys.platform == "win32":
+            try:
+                import ctypes
+                class POINT(ctypes.Structure):
+                    _fields_ = [("x", ctypes.c_long), ("y", ctypes.c_long)]
+                pt = POINT()
+                ctypes.windll.user32.GetCursorPos(ctypes.byref(pt))
+                return pt.x, pt.y
+            except Exception:
+                pass
+        return self.parent_root.winfo_pointerx(), self.parent_root.winfo_pointery()
+
+    def _update(self):
+        if self.enabled:
+            cx, cy = self._get_cursor_pos()
+            self.win.geometry(f"{self.size}x{self.size}+{cx - self.half}+{cy - self.half}")
+
+            state = ui_state.state
+            if not ui_state.voice_active:
+                primary = "#64748b"
+                secondary = "#475569"
+                speed = 1.5
+            elif state in ("processing", "speaking"):
+                # Red when Orion is triggered and working
+                primary = "#ff2a2a"
+                secondary = "#f87171"
+                speed = 7.0
+            else:
+                # Blue when listening for Orion
+                primary = "#00b4ff"
+                secondary = "#38bdf8"
+                speed = 3.0
+
+            self.angle = (self.angle + speed) % 360
+            self.pulse = (self.pulse + 0.14) % (2 * math.pi)
+            r_pulse = 11 + (math.sin(self.pulse) + 1.0) * 1.5
+
+            c = self.half
+            self.canvas.delete("all")
+
+            # Outer rotating HUD arcs
+            r_outer = 21
+            for offset in (0, 120, 240):
+                self.canvas.create_arc(
+                    c - r_outer, c - r_outer, c + r_outer, c + r_outer,
+                    start=(self.angle + offset) % 360, extent=75,
+                    style=tk.ARC, outline=primary, width=2
+                )
+
+            # Inner pulsing ring
+            self.canvas.create_oval(
+                c - r_pulse, c - r_pulse, c + r_pulse, c + r_pulse,
+                outline=secondary, width=1.5
+            )
+
+            # 4 tactical reticle ticks around pointer
+            tick_in, tick_out = 15, 25
+            self.canvas.create_line(c, c - tick_out, c, c - tick_in, fill=primary, width=1.5)
+            self.canvas.create_line(c, c + tick_in, c, c + tick_out, fill=primary, width=1.5)
+            self.canvas.create_line(c - tick_out, c, c - tick_in, c, fill=primary, width=1.5)
+            self.canvas.create_line(c + tick_in, c, c + tick_out, c, fill=primary, width=1.5)
+
+            self.topmost_tick += 1
+            if self.topmost_tick >= 30:
+                self.topmost_tick = 0
+                try:
+                    self.win.attributes("-topmost", True)
+                except Exception:
+                    pass
+
+        self.win.after(16, self._update)
+
 
 def start_gui():
     root = tk.Tk()

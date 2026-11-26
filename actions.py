@@ -14,8 +14,14 @@ _keep_awake_active = False
 
 # Queue-based native SAPI Speech Worker
 _speech_queue = queue.Queue()
+_is_speaking = False
+
+def is_speaking():
+    """Returns True while TTS is actively speaking or has queued speech."""
+    return _is_speaking or not _speech_queue.empty()
 
 def _speech_worker():
+    global _is_speaking
     import win32com.client
     import pythoncom
     
@@ -65,7 +71,13 @@ def _speech_worker():
                     ui_state = None
 
                 # Speak synchronously inside the worker thread (blocks only the worker)
-                speaker.Speak(text, 0)
+                _is_speaking = True
+                try:
+                    speaker.Speak(text, 0)
+                finally:
+                    # Brief tail delay so room echo decays before mic resumes
+                    time.sleep(0.25)
+                    _is_speaking = False
 
                 if ui_state:
                     ui_state.set_state("idle")
@@ -160,7 +172,13 @@ def speak(text, print_to_console=True):
     except ImportError:
         pass
     
-    simplified_text = simplify_speech_text(text)
+    # Strip ANSI codes and repeated punctuation/slashes before TTS
+    clean_text = re.sub(r'\x1B(?:[@-Z\\-_]|\[[0-9?]*[ -/]*[@-~])', '', str(text))
+    clean_text = re.sub(r'[/\\|_]{2,}', ' ', clean_text).strip()
+    if not clean_text:
+        return
+
+    simplified_text = simplify_speech_text(clean_text)
     _speech_queue.put(simplified_text)
 
 def load_config():
@@ -263,8 +281,12 @@ def open_app_direct(app_name_lower):
 
 def open_app(app_name):
     app_name_lower = app_name.lower().strip()
-    if app_name_lower.startswith("open "):
+    if app_name_lower.startswith("open_app "):
+        app_name_lower = app_name_lower[9:].strip()
+    elif app_name_lower.startswith("open "):
         app_name_lower = app_name_lower[5:].strip()
+    if app_name_lower == "gpt":
+        app_name_lower = "chatgpt"
         
     speak(f"Searching '{app_name_lower}' in Windows search and hitting Enter...")
     
@@ -1923,4 +1945,101 @@ def trigger_youtube_hotkey():
     user32.keybd_event(VK_CONTROL, 0, 2, 0)
     
     return "Successfully triggered YouTube shortcut (Ctrl+Alt+X)."
+
+def get_google_calendar_events(max_results=5, query=None):
+    from engines.adapters.google_calendar_adapter import GoogleCalendarAdapter
+    adapter = GoogleCalendarAdapter()
+    report = adapter.list_upcoming_events(max_results=max_results, query=query)
+    speak("Here are your upcoming calendar events, sir.")
+    return report
+
+def get_google_calendar_today():
+    from engines.adapters.google_calendar_adapter import GoogleCalendarAdapter
+    adapter = GoogleCalendarAdapter()
+    report = adapter.get_today_agenda()
+    speak("Here is your agenda for today, sir.")
+    return report
+
+def quick_add_google_calendar_event(event_text):
+    from engines.adapters.google_calendar_adapter import GoogleCalendarAdapter
+    adapter = GoogleCalendarAdapter()
+    res = adapter.quick_add(event_text)
+    speak(res)
+    return res
+
+def delete_google_calendar_event(event_id_or_summary):
+    from engines.adapters.google_calendar_adapter import GoogleCalendarAdapter
+    adapter = GoogleCalendarAdapter()
+    res = adapter.delete_event(event_id_or_summary)
+    speak(res)
+    return res
+
+def auth_google_calendar():
+    from engines.adapters.google_calendar_adapter import GoogleCalendarAdapter
+    adapter = GoogleCalendarAdapter()
+    return adapter.authenticate()
+
+def list_all_plugins():
+    from engines.registry import EngineRegistry
+    from engines.plugin_manager.engine import format_plugin_matrix
+    reg = EngineRegistry()
+    if len(reg.list()) == 0:
+        reg.discover_and_register_all()
+    metadata = reg.list_plugins_metadata()
+    active_count = sum(1 for p in metadata if p.get("enabled", True))
+    speak(f"Plugin matrix loaded, sir. {active_count} plugins are currently active.")
+    return format_plugin_matrix(metadata)
+
+def enable_jarvis_plugin(plugin_id):
+    from engines.registry import EngineRegistry
+    reg = EngineRegistry()
+    if len(reg.list()) == 0:
+        reg.discover_and_register_all()
+    reg.enable_plugin(plugin_id)
+    msg = f"Plugin '{plugin_id}' has been turned ON."
+    speak(msg)
+    return msg
+
+def disable_jarvis_plugin(plugin_id):
+    from engines.registry import EngineRegistry
+    reg = EngineRegistry()
+    if len(reg.list()) == 0:
+        reg.discover_and_register_all()
+    reg.disable_plugin(plugin_id)
+    msg = f"Plugin '{plugin_id}' has been turned OFF."
+    speak(msg)
+    return msg
+
+def get_weather_report(city="Delhi"):
+    from engines.registry import EngineRegistry
+    from engines.base import Action
+    reg = EngineRegistry()
+    engine = reg.get("weather")
+    if not engine or not engine.enabled:
+        return "Weather plugin is currently turned off. To enable it, say 'enable plugin weather'."
+    res = engine.execute(Action("act_weather", "get_weather", "weather", {"city": city}))
+    speak(res.message)
+    return res.message
+
+def add_user_note(content):
+    from engines.registry import EngineRegistry
+    from engines.base import Action
+    reg = EngineRegistry()
+    engine = reg.get("notes")
+    if not engine or not engine.enabled:
+        return "Notes plugin is currently turned off. To enable it, say 'enable plugin notes'."
+    res = engine.execute(Action("act_add", "add_note", "notes", {"content": content}))
+    speak(res.message)
+    return res.message
+
+def list_user_notes():
+    from engines.registry import EngineRegistry
+    from engines.base import Action
+    reg = EngineRegistry()
+    engine = reg.get("notes")
+    if not engine or not engine.enabled:
+        return "Notes plugin is currently turned off. To enable it, say 'enable plugin notes'."
+    res = engine.execute(Action("act_list", "list_notes", "notes", {}))
+    speak(f"You have {len(res.data.get('notes', []))} notes saved.")
+    return res.message
 

@@ -54,6 +54,7 @@ class BaseEngine(ABC):
 
     def __init__(self):
         self.initialized: bool = False
+        self.enabled: bool = True
 
     @abstractmethod
     def initialize(self) -> bool:

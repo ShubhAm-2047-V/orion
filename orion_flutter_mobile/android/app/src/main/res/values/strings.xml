@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Orion Mobile Agent</string>
+    <string name="accessibility_service_description">Enables Orion Agent to automatically search and initiate WhatsApp calls requested from your PC.</string>
+    <string name="service_running">Orion Mobile Agent is active and listening for PC Bluetooth commands.</string>
+</resources>

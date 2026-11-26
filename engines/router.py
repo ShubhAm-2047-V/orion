@@ -70,6 +70,15 @@ class EngineRouter:
 
         logger.info(f"Resolved request to engine '{target_engine.engine_id}' ({target_engine.name})")
 
+        # Check if plugin is enabled
+        if not getattr(target_engine, "enabled", True):
+            return ActionResult(
+                success=False,
+                action_id="err_plugin_disabled",
+                engine_id=target_engine.engine_id,
+                message=f"The '{target_engine.name}' plugin is currently turned off. To enable it, say 'enable plugin {target_engine.engine_id}'."
+            )
+
         # Plan execution
         plan_req = {"intent": step_text, "context": context}
         exec_plan = target_engine.plan(plan_req)
@@ -110,6 +119,13 @@ class EngineRouter:
             if engine:
                 return engine
 
+        # Fast-Path 1.5: Brand/Workspace priority routing (prevents generic engines like 'file'/'search'/'code' from hijacking ShubDeep Labs requests)
+        if any(k in intent_lower for k in ("shubdeep", "subdeep", "projecthub")):
+            shub_engine = self.registry.get("shubdeeplabs")
+            if shub_engine and shub_engine.can_handle(intent_clean, context):
+                self._cache_intent_mapping(intent_lower, shub_engine.engine_id)
+                return shub_engine
+
         # Fast-Path 2: Check all registered engines using can_handle()
         for engine in self.registry.list():
             if engine.can_handle(intent_clean, context):
@@ -118,7 +134,9 @@ class EngineRouter:
 
         # Fallback 3: Direct keyword fallback routing
         engine_id = None
-        if "whatsapp" in intent_lower:
+        if "shubdeep" in intent_lower or "subdeep" in intent_lower or "projecthub" in intent_lower:
+            engine_id = "shubdeeplabs"
+        elif "whatsapp" in intent_lower:
             engine_id = "whatsapp"
         elif "email" in intent_lower or "gmail" in intent_lower or "mail" in intent_lower:
             engine_id = "email"
@@ -134,6 +152,10 @@ class EngineRouter:
             engine_id = "calendar"
         elif "settings" in intent_lower or "wifi" in intent_lower or "bluetooth" in intent_lower:
             engine_id = "settings"
+        elif "brightness" in intent_lower:
+            engine_id = "system"
+        elif "volume" in intent_lower or "mute" in intent_lower or "unmute" in intent_lower or "play" in intent_lower or "song" in intent_lower:
+            engine_id = "music"
         elif "status" in intent_lower or "diagnostics" in intent_lower or "lock" in intent_lower or "sleep" in intent_lower or "shutdown" in intent_lower or "restart" in intent_lower:
             engine_id = "system"
         else:

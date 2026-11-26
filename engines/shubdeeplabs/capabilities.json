@@ -1,0 +1,20 @@
+{
+  "engine": "shubdeeplabs",
+  "capabilities": [
+    "shubdeeplabs_summary",
+    "shubdeeplabs_list_projects",
+    "shubdeeplabs_search_files",
+    "shubdeeplabs_read_file",
+    "shubdeeplabs_open_folder",
+    "shubdeeplabs_open_ide",
+    "shubdeeplabs_start_server",
+    "shubdeeplabs_open_web",
+    "shubdeeplabs_get_orders",
+    "shubdeeplabs_get_leads",
+    "shubdeeplabs_get_offers",
+    "shubdeeplabs_get_prices",
+    "shubdeeplabs_get_chats",
+    "shubdeeplabs_update_order"
+  ]
+}
+
