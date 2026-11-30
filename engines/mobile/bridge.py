@@ -227,7 +227,8 @@ class MobileBridge:
             for host in remote_hosts:
                 res = self._send_via_wifi_socket(host, wifi_port, payload)
                 if res and res.get("status") == "success":
-                    self._refresh_local_wifi_ip_async(host, wifi_port)
+                    if not device_key:
+                        self._refresh_local_wifi_ip_async(host, wifi_port)
                     return res
 
         # If phone is not reachable currently
@@ -304,7 +305,18 @@ class MobileBridge:
         try:
             ip_res = self._send_via_wifi_socket(via_host, port, {"id": "ip_sync", "action": "get_ip", "target": "device"})
             new_ip = (ip_res or {}).get("message", "").strip()
-            if new_ip and "." in new_ip and not new_ip.startswith("100.") and new_ip != self.config.get("settings", {}).get("wifi_host"):
+            known_other_ips = {
+                d.get("wifi_host", "").strip()
+                for d in self.config.get("devices", {}).values()
+                if isinstance(d, dict) and d.get("wifi_host")
+            }
+            if (
+                new_ip
+                and "." in new_ip
+                and not new_ip.startswith("100.")
+                and new_ip not in known_other_ips
+                and new_ip != self.config.get("settings", {}).get("wifi_host")
+            ):
                 self.config.setdefault("settings", {})["wifi_host"] = new_ip
                 self.save_config()
                 logger.info(f"Updated local wifi_host to {new_ip}")

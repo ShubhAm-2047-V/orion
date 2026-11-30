@@ -246,6 +246,10 @@ class MobileEngine(BaseEngine):
             }))
 
 
+        # 2b. Flashlight & Lighting Themes (before generic 'on mobile' -> open_app fallback)
+        elif any(kw in intent_lower for kw in ["flashlight", "flash light", "torch", "strobe", "disco light", "police light", "sos flash", "heartbeat flash"]):
+            actions_list.append(Action("act_mobile_flashlight", "mobile_flashlight", self.engine_id, {"raw": intent_lower}))
+
         # 3. Mobile Toggles, Settings, Search, Close, Switch, Open App ("... on/in mobile/phone")
         elif any(kw in intent_lower for kw in ["on mobile", "on phone", "on my phone", "on my mobile", "in mobile", "in phone", "in my phone", "in my mobile", "use phone", "use my phone"]) or intent_lower.startswith("mobile "):
             clean_intent = re.sub(r'\s+(?:(?:on|in)\s+(?:my\s+)?(?:mobile|phone)|using\s+(?:my\s+)?(?:mobile|phone))$', '', intent, flags=re.IGNORECASE).strip()
