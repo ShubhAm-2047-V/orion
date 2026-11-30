@@ -23,6 +23,15 @@ if %errorlevel% neq 0 (
     echo [SYSTEM]: WhatsApp Bot Engine is already running on port 3030.
 )
 
+:: 2b. Start Voice Clone TTS Server on port 8002 (if venv exists)
+if exist "%~dp0voice_clone\.venv\Scripts\python.exe" (
+    netstat -ano | findstr /R /C:":8002 .*LISTENING" >nul
+    if %errorlevel% neq 0 (
+        echo [SYSTEM]: Starting Orion Voice Clone TTS Server on port 8002...
+        start /b "" "%~dp0voice_clone\.venv\Scripts\python.exe" "%~dp0voice_clone\tts_server.py"
+    )
+)
+
 :: 3. Start Jarvis AI OS interface
 echo [SYSTEM]: Initializing Jarvis AI OS interface...
 python "%~dp0main.py"
