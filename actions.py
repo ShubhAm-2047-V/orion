@@ -1716,17 +1716,35 @@ def whatsapp_login():
         return f"Error initiating WhatsApp login: {e}"
 
 def whatsapp_send_msg(target, message):
-    speak(f"Preparing to send WhatsApp message to '{target}'...")
+    speak(f"Sending WhatsApp message via WhatsApp Bot...")
     try:
-        from whatsapp.automation import send_whatsapp_message
-        res = send_whatsapp_message(target, message)
-        if "successfully" in res.lower():
-            speak(f"WhatsApp message dispatched successfully to {target}.")
+        import urllib.request
+        import re
+        target_clean = re.sub(r'\b(?:on|in|from|via)\s+whatsapp\b', '', (target or "").strip().strip('"\''), flags=re.IGNORECASE).strip()
+        msg_clean = re.sub(r'\b(?:on|in|from|via)\s+whatsapp\b', '', (message or "").strip().strip('"\''), flags=re.IGNORECASE).strip()
+        if target_clean and target_clean.lower() != "contact":
+            if not msg_clean or msg_clean.lower() in ("whatsapp message", "message"):
+                bot_cmd = f"send {target_clean}".strip()
+            else:
+                bot_cmd = f"send {msg_clean} to {target_clean}".strip()
         else:
-            speak("Failed to deliver WhatsApp message.")
-        return res
+            bot_cmd = msg_clean
+        payload = json.dumps({"command": bot_cmd}).encode("utf-8")
+        req = urllib.request.Request(
+            "http://127.0.0.1:3030/api/command",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="replace") or "{}")
+        reply = data.get("caption") or data.get("text") or data.get("message") or "WhatsApp message dispatched via WhatsApp Bot."
+        speak(reply)
+        return reply
     except Exception as e:
-        return f"Error executing WhatsApp message dispatch: {e}"
+        err_msg = f"WhatsApp Bot (127.0.0.1:3030) is not reachable ({e}). Please ensure the WhatsApp Bot is running — not falling back to WhatsApp app."
+        speak("WhatsApp Bot is offline.")
+        return err_msg
 
 def select_file_via_picker():
     # Try Tkinter first

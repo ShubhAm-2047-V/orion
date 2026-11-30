@@ -132,8 +132,11 @@ class WhatsAppEngine(BaseEngine):
                 target = params.get("target")
                 text = params.get("text")
                 if not target or not text:
-                    # Parse from raw: "whatsapp message to <target> text <text>"
-                    match = re.search(r'to\s+(.*?)\s+text\s+(.*)', raw, re.IGNORECASE)
+                    match = (
+                        re.search(r'to\s+(.*?)\s+(?:text|saying|that|:)\s+(.*)', raw, re.IGNORECASE)
+                        or re.search(r'to\s+([^\s]+)\s+on\s+whatsapp\s+(?:saying\s+|that\s+)?(.*)', raw, re.IGNORECASE)
+                        or re.search(r'to\s+([^\s]+)\s+(.*)', raw, re.IGNORECASE)
+                    )
                     if match:
                         target = match.group(1).strip()
                         text = match.group(2).strip()

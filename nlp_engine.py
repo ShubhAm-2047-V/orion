@@ -414,9 +414,9 @@ def translate_to_command(user_input):
             return f'whatsapp mute "{orig_match.group(1).strip()}"'
 
     # 2. WhatsApp Direct Message (Explicit WhatsApp keyword)
-    wa_explicit_msg = re.match(r'^(?:whatsapp\s+message\s+to|send\s+whatsapp\s+to|whatsapp\s+to)\s+([a-zA-Z0-9_\-\.\s]+?)\s+(?:text|message|saying)\s+(.+)$', query_lower)
+    wa_explicit_msg = re.match(r'^(?:(?:send\s+(?:a\s+)?)?whatsapp\s+(?:message\s+)?to|send\s+whatsapp\s+to|whatsapp\s+to)\s+([a-zA-Z0-9_\-\.\s]+?)\s+(?:text|message|saying|that)\s+(.+)$', query_lower)
     if wa_explicit_msg:
-        orig_match = re.match(r'^(?:whatsapp\s+message\s+to|send\s+whatsapp\s+to|whatsapp\s+to)\s+([a-zA-Z0-9_\-\.\s]+?)\s+(?:text|message|saying)\s+(.+)$', query_clean, re.IGNORECASE)
+        orig_match = re.match(r'^(?:(?:send\s+(?:a\s+)?)?whatsapp\s+(?:message\s+)?to|send\s+whatsapp\s+to|whatsapp\s+to)\s+([a-zA-Z0-9_\-\.\s]+?)\s+(?:text|message|saying|that)\s+(.+)$', query_clean, re.IGNORECASE)
         if orig_match:
             return f'whatsapp message to "{orig_match.group(1).strip()}" text "{orig_match.group(2).strip()}"'
 
@@ -425,11 +425,12 @@ def translate_to_command(user_input):
     if send_to_msg:
         orig_match = re.match(r'^(?:send|message|text|msg)\s+(.+?)\s+to\s+([a-zA-Z0-9_\-\.\s\u00C0-\u017F\u2600-\u27BF]+)$', query_clean, re.IGNORECASE)
         if orig_match:
-            msg_content = orig_match.group(1).strip()
-            contact_name = orig_match.group(2).strip()
+            msg_content = re.sub(r'\s+(?:on|in|from|via)\s+whatsapp\b', '', orig_match.group(1).strip(), flags=re.IGNORECASE).strip()
+            contact_name = re.sub(r'\s+(?:on|in|from|via)\s+whatsapp\b', '', orig_match.group(2).strip(), flags=re.IGNORECASE).strip()
             excluded_words = [
                 "file", "document", "media", "image", "photo", "video", "pic", "picture", 
                 "settings", "application", "macro", "schedule", "recurring", "mute", "unmute", "whatsapp",
+                "whatsapp message", "message",
                 "switch", "focus", "bring", "open", "close", "run", "call", "video call",
                 "email", "mail", "gmail", "outlook", "telegram"
             ]
