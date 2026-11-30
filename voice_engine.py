@@ -256,7 +256,7 @@ def always_listening_loop():
         try:
             # Pause listening if muted, speaking (echo suppression), or manual mic button is active
             if not ui_state.voice_active or is_speaking() or _manual_listen_requested.is_set():
-                time.sleep(0.15)
+                time.sleep(0.5)
                 continue
 
             command_to_execute = None
@@ -281,7 +281,7 @@ def always_listening_loop():
                             status_printed = True
 
                         try:
-                            audio = rec.listen(source, timeout=1.5, phrase_time_limit=10)
+                            audio = rec.listen(source, timeout=4.0, phrase_time_limit=10)
                         except sr.WaitTimeoutError:
                             continue
 
@@ -321,6 +321,7 @@ def always_listening_loop():
                                 break
                         
                         if wake_word_detected:
+                            ui_state.set_state("heard_wake", "Heard 'Orion'...")
                             match = re.search(rf'\b{re.escape(detected_wake)}\b[,\s]*(.*)', text, re.IGNORECASE)
                             if match:
                                 orig_command = match.group(1).strip()

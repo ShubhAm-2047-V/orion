@@ -6,6 +6,7 @@
     "mobile_open_app",
     "mobile_send_sms",
     "mobile_status",
-    "mobile_connect"
+    "mobile_connect",
+    "mobile_artemis_task"
   ]
 }

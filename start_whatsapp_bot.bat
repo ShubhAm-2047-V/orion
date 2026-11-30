@@ -1,5 +1,6 @@
 @echo off
 title Shubdeep Labs - WhatsApp AI Bot
+if exist "D:\New Folder\node.exe" set "PATH=D:\New Folder;%PATH%"
 cd /d "%~dp0Whatsapp Chatbot\Whatsapp Chatbot"
 :loop
 echo ===================================================

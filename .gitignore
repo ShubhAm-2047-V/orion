@@ -23,6 +23,7 @@ screenshots/*.png
 # External non-project directories stored locally
 ORION/
 Whatsapp Chatbot/
+artemis/
 
 # Environment & credentials
 .env

@@ -166,41 +166,75 @@ class MobileBridge:
             if k not in payload:
                 payload[k] = v
 
-        # 1. Try Bluetooth Connection (Priority)
-        mode = self.config.get("settings", {}).get("connection_mode", "bluetooth")
+        mode = self.config.get("settings", {}).get("connection_mode", "both")
         res = None
 
-        if mode in ("bluetooth", "both"):
-            # Attempt A: Bluetooth Serial COM port
-            bt_port = self.find_best_bluetooth_port()
-            if bt_port and SERIAL_AVAILABLE:
-                res = self._send_via_serial(bt_port, payload)
+        device_key = params.pop("device_key", None) or getattr(self, "_active_device_key", None)
+        if device_key:
+            dev_cfg = self.config.get("devices", {}).get(device_key, {})
+            configured_host = dev_cfg.get("wifi_host", "")
+            fallback_hosts = list(dev_cfg.get("wifi_fallback_hosts", []))
+            wifi_port = int(dev_cfg.get("wifi_port", 8888))
+            mac = dev_cfg.get("bluetooth_mac", "")
+            if not configured_host and not fallback_hosts and not mac:
+                return {
+                    "id": cmd_id,
+                    "status": "error",
+                    "message": f"{dev_cfg.get('name', device_key)} IP is not set yet. Open Orion Remote on that phone and say 'set {device_key} phone ip <IP>'."
+                }
+        else:
+            configured_host = self.config.get("settings", {}).get("wifi_host")
+            fallback_hosts = list(self.config.get("settings", {}).get("wifi_fallback_hosts", []))
+            wifi_port = int(self.config.get("settings", {}).get("wifi_port", 8888))
+            mac = self.config.get("settings", {}).get("bluetooth_mac", "")
+
+        # 1. Try Local Wi-Fi / ADB first (fastest when side-by-side)
+        local_hosts = []
+        if configured_host and not configured_host.startswith("100."):
+            local_hosts.append(configured_host)
+        if not device_key and "127.0.0.1" not in local_hosts:
+            local_hosts.append("127.0.0.1")
+
+        if mode in ("wifi", "both", "bluetooth"):
+            for host in local_hosts:
+                res = self._send_via_wifi_socket(host, wifi_port, payload)
                 if res and res.get("status") == "success":
                     return res
 
-            # Attempt B: Bluetooth RFCOMM native socket (if MAC address configured)
-            mac = self.config.get("settings", {}).get("bluetooth_mac", "")
+        # 2. Try Bluetooth next (side-by-side when on different Wi-Fi / mobile data)
+        if mode in ("bluetooth", "both"):
             if mac and hasattr(socket, "AF_BLUETOOTH"):
                 res = self._send_via_bluetooth_socket(mac, payload)
                 if res and res.get("status") == "success":
                     return res
 
-        # 2. Try Wi-Fi Socket / ADB forwarded connection (Fallback)
-        wifi_hosts = ["127.0.0.1"]
-        configured_host = self.config.get("settings", {}).get("wifi_host")
-        if configured_host and configured_host not in wifi_hosts:
-            wifi_hosts.append(configured_host)
+            if not device_key:
+                bt_port = self.find_best_bluetooth_port()
+                if bt_port and SERIAL_AVAILABLE:
+                    res = self._send_via_serial(bt_port, payload)
+                    if res and res.get("status") == "success":
+                        return res
 
-        wifi_port = int(self.config.get("settings", {}).get("wifi_port", 8888))
-        for host in wifi_hosts:
-            res = self._send_via_wifi_socket(host, wifi_port, payload)
-            if res and res.get("status") == "success":
-                return res
+        # 3. Try Tailscale / remote fallback hosts last (for college / away from home)
+        remote_hosts = []
+        if configured_host and configured_host.startswith("100."):
+            remote_hosts.append(configured_host)
+        for fh in fallback_hosts:
+            if fh not in local_hosts and fh not in remote_hosts:
+                remote_hosts.append(fh)
+
+        if mode in ("wifi", "both", "bluetooth"):
+            for host in remote_hosts:
+                res = self._send_via_wifi_socket(host, wifi_port, payload)
+                if res and res.get("status") == "success":
+                    self._refresh_local_wifi_ip_async(host, wifi_port)
+                    return res
 
         # If phone is not reachable currently
+        tried_hosts = local_hosts + remote_hosts
         err_msg = (
             f"Could not reach mobile phone via Bluetooth or Wi-Fi. "
-            f"Ensure Orion Mobile Agent app is running on phone and paired via Bluetooth (or connected to Wi-Fi {wifi_hosts}:{wifi_port})."
+            f"Ensure Orion Mobile Agent app is running on phone and paired via Bluetooth (or connected to Wi-Fi {tried_hosts}:{wifi_port})."
         )
         logger.warning(err_msg)
         return {
@@ -235,20 +269,21 @@ class MobileBridge:
             return None
         
         pref_channel = int(self.config.get("settings", {}).get("bluetooth_channel", channel))
-        candidate_channels = [pref_channel, pref_channel]
-        for ch in [4, 3]:
+        candidate_channels = []
+        for ch in [pref_channel, 4, 3]:
             if ch not in candidate_channels:
                 candidate_channels.append(ch)
 
-        for idx, ch in enumerate(candidate_channels):
+        for ch in candidate_channels:
             try:
-                if idx > 0 and ch == pref_channel:
-                    time.sleep(0.5)
                 logger.info(f"Connecting to mobile via Bluetooth RFCOMM socket {mac}:{ch}...")
                 sock = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM)
-                sock.settimeout(5.0)
+                sock.settimeout(2.5)
                 sock.connect((mac, ch))
-                sock.settimeout(5.0)
+                if payload.get("action") in ("artemis_task", "autonomous_task", "ask_ai", "llm_query"):
+                    sock.settimeout(120.0)
+                else:
+                    sock.settimeout(6.0)
 
                 msg_str = json.dumps(payload) + "\n"
                 sock.sendall(msg_str.encode("utf-8"))
@@ -264,17 +299,42 @@ class MobileBridge:
                 continue
         return None
 
+    def _refresh_local_wifi_ip_async(self, via_host: str, port: int):
+        """When reached via Tailscale/fallback, ask phone for its current local Wi-Fi IP and cache it."""
+        try:
+            ip_res = self._send_via_wifi_socket(via_host, port, {"id": "ip_sync", "action": "get_ip", "target": "device"})
+            new_ip = (ip_res or {}).get("message", "").strip()
+            if new_ip and "." in new_ip and not new_ip.startswith("100.") and new_ip != self.config.get("settings", {}).get("wifi_host"):
+                self.config.setdefault("settings", {})["wifi_host"] = new_ip
+                self.save_config()
+                logger.info(f"Updated local wifi_host to {new_ip}")
+        except Exception:
+            pass
+
     def _send_via_wifi_socket(self, host: str, port: int, payload: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         try:
             logger.info(f"Attempting Wi-Fi socket connection to mobile at {host}:{port}...")
             sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            sock.settimeout(3.0)  # fast check
+            sock.settimeout(0.8)  # fast connect check
             sock.connect((host, port))
+
+            if payload.get("action") in ("artemis_task", "autonomous_task", "ask_ai", "llm_query"):
+                sock.settimeout(120.0)
+            else:
+                sock.settimeout(float(self.config.get("settings", {}).get("timeout_seconds", 10)))
 
             msg_str = json.dumps(payload) + "\n"
             sock.sendall(msg_str.encode("utf-8"))
 
-            raw = sock.recv(4096).decode("utf-8").strip()
+            chunks = []
+            while True:
+                data = sock.recv(4096)
+                if not data:
+                    break
+                chunks.append(data)
+                if b"\n" in data:
+                    break
+            raw = b"".join(chunks).decode("utf-8", errors="replace").strip()
             sock.close()
             if raw:
                 logger.info(f"Received from mobile via Wi-Fi: {raw}")
@@ -297,6 +357,10 @@ class MobileBridge:
         """Open an application on the mobile phone."""
         return self.send_command("open_app", app_name, {"app_name": app_name})
 
+    def go_home(self) -> Dict[str, Any]:
+        """Return to the mobile home screen."""
+        return self.send_command("go_home", "home")
+
     def close_app(self, app_name: str) -> Dict[str, Any]:
         """Close an application on the mobile phone."""
         res = self.send_command("close_app", app_name, {"app_name": app_name})
@@ -311,6 +375,8 @@ class MobileBridge:
 
     def search_youtube(self, query: str) -> Dict[str, Any]:
         """Search YouTube on the mobile phone."""
+        if not query or not query.strip():
+            return self.open_app("youtube")
         res = self.send_command("search_youtube", "youtube", {"query": query, "app_name": "youtube"})
         if res and ("unknown action" in res.get("message", "").lower()):
             # Fallback for earlier companion versions
@@ -337,6 +403,140 @@ class MobileBridge:
     def get_status(self) -> Dict[str, Any]:
         """Query mobile phone status (battery, network, bluetooth)."""
         return self.send_command("get_status", "device")
+
+    def web_search(self, query: str) -> Dict[str, Any]:
+        """Search Google on the mobile phone browser."""
+        return self.send_command("web_search", "browser", {"query": query})
+
+    def open_settings(self, setting: str = "") -> Dict[str, Any]:
+        """Open a specific Android Settings page on mobile."""
+        return self.send_command("open_settings", setting or "settings", {"setting": setting})
+
+    def toggle_setting(self, setting: str, state: str = "toggle") -> Dict[str, Any]:
+        """Turn on/off wifi, bluetooth, hotspot, flashlight, location, airplane, or mute on mobile."""
+        return self.send_command("toggle_setting", setting, {"setting": setting, "state": state})
+
+    def install_app(self, app_name: str) -> Dict[str, Any]:
+        """Open Google Play Store and install an app on mobile."""
+        return self.send_command("install_app", app_name, {"app_name": app_name})
+
+    def notify(self, title: str, message: str) -> Dict[str, Any]:
+        """Show a readable Orion notification on the mobile phone."""
+        return self.send_command("notify", title or "Orion", {"title": title or "Orion", "message": message})
+
+    def set_clipboard(self, text: str, open_url: bool = False) -> Dict[str, Any]:
+        """Copy text or URL to mobile clipboard (and optionally open URL)."""
+        return self.send_command("set_clipboard", "clipboard", {"text": text, "open_url": open_url})
+
+    def get_clipboard(self) -> Dict[str, Any]:
+        """Read current mobile clipboard text."""
+        return self.send_command("get_clipboard", "clipboard")
+
+    def get_latest_photo(self) -> Dict[str, Any]:
+        """Fetch latest photo from mobile as base64 JPEG."""
+        return self.send_command("get_latest_photo", "camera")
+
+    def get_notifications(self) -> Dict[str, Any]:
+        """Read recent notifications from mobile."""
+        return self.send_command("get_notifications", "notifications")
+
+    def media_control(self, command: str) -> Dict[str, Any]:
+        """Control mobile media playback (play_pause, next, previous, stop)."""
+        return self.send_command("media_control", command, {"command": command})
+
+    def set_volume(self, level: str) -> Dict[str, Any]:
+        """Set or adjust mobile media volume (0-100, up, down)."""
+        return self.send_command("set_volume", str(level), {"level": str(level)})
+
+    def send_file(self, file_path: str) -> Dict[str, Any]:
+        """Send a local PC file to mobile Downloads/Orion folder."""
+        import base64
+        if not os.path.isfile(file_path):
+            return {"status": "error", "message": f"File not found: {file_path}"}
+        if os.path.getsize(file_path) > 15 * 1024 * 1024:
+            return {"status": "error", "message": "File exceeds 15 MB limit for mobile transfer."}
+        with open(file_path, "rb") as f:
+            b64 = base64.b64encode(f.read()).decode("ascii")
+        return self.send_command("receive_file", os.path.basename(file_path), {
+            "file_name": os.path.basename(file_path),
+            "file_base64": b64,
+        })
+
+    def lock_phone(self) -> Dict[str, Any]:
+        """Lock the mobile phone screen remotely."""
+        return self.send_command("lock_phone", "device")
+
+    def unlock_phone(self) -> Dict[str, Any]:
+        """Wake and unlock the mobile phone screen remotely (requires Swipe lock or Smart Lock / Extend Unlock)."""
+        return self.send_command("unlock_phone", "device")
+
+    def ring_phone(self) -> Dict[str, Any]:
+        """Ring phone at max alarm volume, blink flashlight, and return GPS location."""
+        return self.send_command("ring_phone", "device")
+
+    def read_screen(self) -> Dict[str, Any]:
+        """Read active app and visible UI text from mobile screen via Accessibility."""
+        return self.send_command("read_screen", "screen")
+
+    def take_rear_photo(self) -> Dict[str, Any]:
+        """Open rear camera on mobile and capture a photo."""
+        return self.send_command("take_rear_photo", "camera")
+
+    def scroll_screen(self, direction: str = "down") -> Dict[str, Any]:
+        """Scroll mobile screen (up/down/left/right)."""
+        return self.send_command("scroll_screen", "screen", {"direction": direction})
+
+    def set_device_ip(self, device_key: str, ip: str) -> str:
+        """Save a target mobile device's Wi-Fi or Tailscale IP into contacts.json."""
+        devices = self.config.setdefault("devices", {})
+        dev = devices.setdefault(device_key, {
+            "name": f"{device_key.title()}'s Mobile",
+            "wifi_host": "",
+            "wifi_fallback_hosts": [],
+            "wifi_port": 8888,
+            "bluetooth_mac": ""
+        })
+        if ip.startswith("100."):
+            fallbacks = dev.setdefault("wifi_fallback_hosts", [])
+            if ip not in fallbacks:
+                fallbacks.insert(0, ip)
+            if not dev.get("wifi_host"):
+                dev["wifi_host"] = ip
+        else:
+            dev["wifi_host"] = ip
+        self._save_config()
+        return f"Saved {dev.get('name', device_key)} IP as {ip}:8888."
+
+    def toggle_hotspot(self) -> Dict[str, Any]:
+        """Open Mobile Hotspot & Tethering settings on phone."""
+        return self.send_command("toggle_hotspot", "settings")
+
+    def flashlight(self, mode: str = "on") -> Dict[str, Any]:
+        """Control mobile flashlight or run a theme (on, off, strobe, disco, sos, police, heartbeat)."""
+        return self.send_command("flashlight", "device", {"mode": mode})
+
+    def start_orion_call(self, greeting: str = "", caller: str = "Orion AI") -> Dict[str, Any]:
+        """Ring the target phone with an interactive Orion Call screen to talk live."""
+        return self.send_command("start_orion_call", caller, {"greeting": greeting, "caller": caller})
+
+    def get_location(self) -> Dict[str, Any]:
+        """Get last known GPS location + Google Maps link from mobile."""
+        return self.send_command("get_location", "device")
+
+    def get_otp(self) -> Dict[str, Any]:
+        """Get latest OTP detected in mobile notifications."""
+        return self.send_command("get_otp", "notifications")
+
+    def get_battery_alert(self) -> Dict[str, Any]:
+        """Get mobile battery percentage and charging status."""
+        return self.send_command("get_battery_alert", "device")
+
+    def ask_ai(self, prompt: str, system_prompt: str = "") -> Dict[str, Any]:
+        """Query Orion AI's local on-device Gemma 4 E2B model from PC Orion."""
+        return self.send_command("ask_ai", "orion_ai", {
+            "prompt": prompt,
+            "system_prompt": system_prompt,
+        })
 
 if __name__ == "__main__":
     import argparse
@@ -383,6 +583,32 @@ if __name__ == "__main__":
         result = bridge.send_sms(target, p_dict.get("message", ""), phone=p_dict.get("phone"))
     elif action == "get_status":
         result = bridge.get_status()
+    elif action == "web_search":
+        result = bridge.web_search(p_dict.get("query", target))
+    elif action == "open_settings":
+        result = bridge.open_settings(p_dict.get("setting", target))
+    elif action == "toggle_setting":
+        result = bridge.toggle_setting(p_dict.get("setting", target), state=p_dict.get("state", "toggle"))
+    elif action == "install_app":
+        result = bridge.install_app(p_dict.get("app_name", target))
+    elif action == "notify":
+        result = bridge.notify(p_dict.get("title", target), p_dict.get("message", ""))
+    elif action == "set_clipboard":
+        result = bridge.set_clipboard(p_dict.get("text", target), open_url=bool(p_dict.get("open_url", False)))
+    elif action == "get_clipboard":
+        result = bridge.get_clipboard()
+    elif action == "get_latest_photo":
+        result = bridge.get_latest_photo()
+    elif action == "get_notifications":
+        result = bridge.get_notifications()
+    elif action == "media_control":
+        result = bridge.media_control(p_dict.get("command", target))
+    elif action == "set_volume":
+        result = bridge.set_volume(p_dict.get("level", target))
+    elif action == "send_file":
+        result = bridge.send_file(p_dict.get("file_path", target))
+    elif action == "ask_ai":
+        result = bridge.ask_ai(p_dict.get("prompt", target), system_prompt=p_dict.get("system_prompt", ""))
     else:
         result = {"status": "error", "message": f"Unknown action {action}"}
 

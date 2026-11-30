@@ -3,12 +3,37 @@
     "mummy": {
       "name": "Mummy",
       "phone": "",
-      "aliases": ["mom", "maa", "muumy", "mumm", "aai", "deepa", "deepa vernekar", "deepa dinesh vernekar"]
+      "aliases": [
+        "mom",
+        "maa",
+        "muumy",
+        "mumm",
+        "aai",
+        "deepa",
+        "deepa vernekar",
+        "deepa dinesh vernekar"
+      ]
     },
     "papa": {
       "name": "Papa",
-      "phone": "",
-      "aliases": ["dad", "father", "daddy", "baba"]
+      "phone": "9404709070",
+      "aliases": [
+        "dad",
+        "father",
+        "daddy",
+        "baba"
+      ]
+    }
+  },
+  "devices": {
+    "mummy": {
+      "name": "Mummy's Mobile",
+      "wifi_host": "10.222.177.12",
+      "wifi_fallback_hosts": [
+        "192.168.1.10"
+      ],
+      "wifi_port": 8888,
+      "bluetooth_mac": ""
     }
   },
   "settings": {
@@ -16,7 +41,11 @@
     "bluetooth_port": "auto",
     "bluetooth_mac": "34:1c:f0:01:42:24",
     "bluetooth_channel": 4,
-    "wifi_host": "10.106.144.96",
+    "wifi_host": "10.222.177.172",
+    "wifi_fallback_hosts": [
+      "127.0.0.1",
+      "100.109.9.40"
+    ],
     "wifi_port": 8888,
     "connection_mode": "both",
     "timeout_seconds": 3

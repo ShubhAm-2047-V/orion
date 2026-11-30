@@ -6,7 +6,7 @@ echo ===================================================
 echo.
 
 :: 1. Start Control Center Dashboard on port 8000
-netstat -ano | findstr :8000 >nul
+netstat -ano | findstr /R /C:":8000 .*LISTENING" >nul
 if %errorlevel% neq 0 (
     echo [SYSTEM]: Starting JARVIS Control Center Dashboard on port 8000...
     start /b python "%~dp0dashboard_server.py"
@@ -15,10 +15,10 @@ if %errorlevel% neq 0 (
 )
 
 :: 2. Start Orion OS WhatsApp Bot & Remote Executive Engine
-netstat -ano | findstr :3030 >nul
+netstat -ano | findstr /R /C:":3030 .*LISTENING" >nul
 if %errorlevel% neq 0 (
     echo [SYSTEM]: Starting Orion OS WhatsApp Bot Engine...
-    start "Shubdeep Labs - WhatsApp AI Bot" "%~dp0start_whatsapp_bot.bat"
+    start "Shubdeep Labs - WhatsApp AI Bot" cmd /c "%~dp0start_whatsapp_bot.bat"
 ) else (
     echo [SYSTEM]: WhatsApp Bot Engine is already running on port 3030.
 )

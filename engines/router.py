@@ -126,6 +126,20 @@ class EngineRouter:
                 self._cache_intent_mapping(intent_lower, shub_engine.engine_id)
                 return shub_engine
 
+        # Fast-Path 1b: Explicit Mobile / Phone intents before alphabetical engines (calendar, notification)
+        if any(k in intent_lower for k in ("mobile", "phone", "selfie", "otp", "mummy", "call me", "orion call", "home screen", "homescreen", "go home", "goto home")):
+            mob_engine = self.registry.get("mobile")
+            if mob_engine and mob_engine.can_handle(intent_clean, context):
+                self._cache_intent_mapping(intent_lower, mob_engine.engine_id)
+                return mob_engine
+
+        # Fast-Path 1c: YouTube intents before 'system' alphabetical match
+        if "youtube" in intent_lower:
+            yt_engine = self.registry.get("youtube")
+            if yt_engine and yt_engine.can_handle(intent_clean, context):
+                self._cache_intent_mapping(intent_lower, yt_engine.engine_id)
+                return yt_engine
+
         # Fast-Path 2: Check all registered engines using can_handle()
         for engine in self.registry.list():
             if engine.can_handle(intent_clean, context):
