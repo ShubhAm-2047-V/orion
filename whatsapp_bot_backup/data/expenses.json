@@ -1,0 +1,50 @@
+[
+  {
+    "id": "exp_1794594097736_21",
+    "timestamp": 1794594097736,
+    "dateStr": "14 Nov 2026, 01:15 PM",
+    "amount": 420,
+    "category": "Food & Dining",
+    "note": "Payment to Swiggy via Google Pay",
+    "payee": "Swiggy India Pvt Ltd",
+    "upiRef": "432198765432",
+    "app": "Google Pay",
+    "status": "COMPLETED"
+  },
+  {
+    "id": "exp_1794594173037_169",
+    "timestamp": 1794594173037,
+    "dateStr": "13/11/2026",
+    "amount": 1200,
+    "category": "Travel & Fuel",
+    "note": "petrol",
+    "payee": "petrol",
+    "upiRef": "",
+    "app": "Manual",
+    "status": "SUCCESS"
+  },
+  {
+    "id": "exp_1794594327853_187",
+    "timestamp": 1794594327853,
+    "dateStr": "12 Nov 2026, 10:15 pm",
+    "amount": 9,
+    "category": "General",
+    "note": "Payment of ₹9 to Yashwant Vidyasagar Kamble via Google Pay",
+    "payee": "Yashwant Vidyasagar Kamble",
+    "upiRef": "668273401888",
+    "app": "Google Pay",
+    "status": "COMPLETED"
+  },
+  {
+    "id": "exp_1794594370880_244",
+    "timestamp": 1794594370880,
+    "dateStr": "12 Nov 2026, 10:15 pm",
+    "amount": 9,
+    "category": "General",
+    "note": "Payment of ₹9 from Shubham to Yashwant Vidyasagar Kamble via Bank of Baroda.",
+    "payee": "Yashwant Vidyasagar Kamble",
+    "upiRef": "TXN1794594370879",
+    "app": "Bank Transfer",
+    "status": "COMPLETED"
+  }
+]
